@@ -15,7 +15,7 @@ import json
 from mcp.server.fastmcp import FastMCP
 
 from . import tools
-from .errors import AuthError, HubError
+from .shaping import safe_result, shape_announcements, shape_grades  # noqa: F401 (re-exported)
 from .storage import FileStorage
 
 mcp = FastMCP("brightspace-hub")
@@ -27,35 +27,7 @@ def _age(force_refresh):
 
 
 def _run(fn):
-    try:
-        return json.dumps(fn(), ensure_ascii=False, indent=1, default=str)
-    except AuthError as e:
-        return json.dumps({
-            "error": "auth",
-            "service": e.service,
-            "message": str(e),
-            "hint": ("Session cookies are missing or expired. The user must re-login via the "
-                     "brightspace-student-hub skill's login flow and re-export cookies."),
-        })
-    except HubError as e:
-        return json.dumps({"error": "hub", "message": str(e)})
-
-
-def shape_announcements(envelope, limit):
-    """Cap rows for LLM consumption; a full term is ~230 rows / 96KB."""
-    total = len(envelope["data"])
-    envelope["data"] = envelope["data"][:limit]
-    envelope["total_available"] = total
-    envelope["truncated"] = total > limit
-    return envelope
-
-
-def shape_grades(envelope, compact):
-    """compact drops per-question evaluation rows but keeps instructor feedback."""
-    if compact:
-        for row in envelope["data"]:
-            row.pop("evaluations", None)
-    return envelope
+    return json.dumps(safe_result(fn), ensure_ascii=False, indent=1, default=str)
 
 
 @mcp.tool()
