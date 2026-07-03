@@ -4,8 +4,12 @@ import os
 
 BOT_CONFIG_DEFAULTS = {
     "telegram_token": None,
-    "anthropic_api_key": None,   # None -> SDK default resolution (env / ant profile)
-    "model": "claude-haiku-4-5",  # owner's cost choice; set "claude-opus-4-8" for max quality
+    # Provider: "anthropic" (first-party API), "bedrock" (AWS Bedrock), or
+    # "auto" — bedrock when AWS_BEARER_TOKEN_BEDROCK is set, else anthropic.
+    "provider": "auto",
+    "anthropic_api_key": None,   # anthropic provider; None -> SDK env resolution
+    "aws_region": "us-east-1",   # bedrock provider; token from AWS_BEARER_TOKEN_BEDROCK
+    "model": None,               # None -> per-provider default (see agent.DEFAULT_MODELS)
     "allowed_telegram_ids": [],
     "daily_message_quota": 200,
     "max_tool_rounds": 5,

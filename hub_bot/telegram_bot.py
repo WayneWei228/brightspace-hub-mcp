@@ -83,10 +83,7 @@ def main():
                               MessageHandler, filters)
 
     storage = FileStorage()
-    agent = HubAgent(storage, model=config["model"],
-                     max_tool_rounds=config["max_tool_rounds"],
-                     history_max_messages=config["history_max_messages"],
-                     api_key=config["anthropic_api_key"])
+    agent = HubAgent(storage, bot_config=config)
     quota = QuotaTracker(config["daily_message_quota"])
     histories = {}
 

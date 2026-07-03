@@ -111,13 +111,18 @@ Message your own data from your phone, anywhere. One-time setup:
 ```
 
 1. Create a bot with [@BotFather](https://t.me/BotFather) → copy the token.
-2. Get an Anthropic API key (console.anthropic.com) or set `ANTHROPIC_API_KEY`.
+2. Pick an LLM provider (auto-detected):
+   - **AWS Bedrock**: export `AWS_BEARER_TOKEN_BEDROCK=<your Bedrock API key>`
+     (default model `global.anthropic.claude-sonnet-4-6`, region `us-east-1` —
+     override with `"aws_region"` / `"model"` in the config below), or
+   - **Anthropic API**: put an API key (console.anthropic.com) in
+     `"anthropic_api_key"` or set `ANTHROPIC_API_KEY`
+     (default model `claude-haiku-4-5`).
 3. Write `~/.brightspace-student-hub/bot_config.json`:
 
 ```json
 {
   "telegram_token": "123456:ABC...",
-  "anthropic_api_key": "sk-ant-...",
   "allowed_telegram_ids": []
 }
 ```
@@ -126,10 +131,10 @@ Message your own data from your phone, anywhere. One-time setup:
    with your Telegram ID. Add it to `allowed_telegram_ids` and restart.
 
 Then ask in natural language ("这周有什么 due", "how did I do on my last
-assignment") — an Anthropic tool-use loop (default model `claude-haiku-4-5`,
-configurable via `"model"`) answers from your cached data. `/deadlines [days]`
-and `/summary` are zero-LLM fast paths. `daily_message_quota` (default 200)
-caps spend. Test without Telegram: `python3 -m hub_bot.chat "这周有什么 due"`.
+assignment") — a tool-use loop answers from your cached data. Set `"provider"`
+to `"bedrock"` or `"anthropic"` to pin instead of auto-detecting. `/deadlines
+[days]` and `/summary` are zero-LLM fast paths. `daily_message_quota` (default
+200) caps spend. Test without Telegram: `python3 -m hub_bot.chat "这周有什么 due"`.
 
 To make it reachable 24/7, run it on any always-on machine (VPS, Raspberry
 Pi) — long polling needs no public IP or domain.

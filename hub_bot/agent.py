@@ -1,10 +1,40 @@
-"""Manual Anthropic tool-use loop over the hub_lib tools (single user)."""
+"""Manual Anthropic tool-use loop over the hub_lib tools (single user).
+
+Supports two providers with the same messages.create surface:
+- "anthropic": first-party API (key from bot_config or SDK env resolution)
+- "bedrock":   AWS Bedrock via AnthropicBedrock; auth via the
+  AWS_BEARER_TOKEN_BEDROCK env var (read natively by the SDK) or the
+  standard AWS credential chain. Bedrock model IDs carry the anthropic.
+  prefix (e.g. the global inference profile global.anthropic.claude-sonnet-4-6).
+"""
+import os
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+from .config import BOT_CONFIG_DEFAULTS
 from .tools_bridge import TOOL_DEFS, execute_tool
 
-DEFAULT_MODEL = "claude-haiku-4-5"
+DEFAULT_MODELS = {
+    "anthropic": "claude-haiku-4-5",
+    "bedrock": "global.anthropic.claude-sonnet-4-6",
+}
+
+
+def resolve_provider(config):
+    provider = (config or {}).get("provider") or "auto"
+    if provider == "auto":
+        return "bedrock" if os.environ.get("AWS_BEARER_TOKEN_BEDROCK") else "anthropic"
+    return provider
+
+
+def make_client(config):
+    """Build the right SDK client for the resolved provider."""
+    import anthropic
+
+    if resolve_provider(config) == "bedrock":
+        return anthropic.AnthropicBedrock(aws_region=config.get("aws_region") or "us-east-1")
+    api_key = config.get("anthropic_api_key")
+    return anthropic.Anthropic(api_key=api_key) if api_key else anthropic.Anthropic()
 
 _SYSTEM_TEMPLATE = """You are a UWaterloo student's personal academic assistant with live access \
 to their Learn (Brightspace), Crowdmark, and Piazza data through tools.
@@ -28,20 +58,17 @@ def build_system_prompt(config):
 
 
 class HubAgent:
-    def __init__(self, storage, user_id="default", client=None, model=DEFAULT_MODEL,
-                 max_tool_rounds=5, max_tokens=2048, history_max_messages=12,
-                 api_key=None):
+    def __init__(self, storage, user_id="default", client=None, bot_config=None, model=None,
+                 max_tool_rounds=None, max_tokens=2048, history_max_messages=None):
+        cfg = {**BOT_CONFIG_DEFAULTS, **(bot_config or {})}
         self.storage = storage
         self.user_id = user_id
-        self.model = model
-        self.max_tool_rounds = max_tool_rounds
+        self.model = model or cfg.get("model") or DEFAULT_MODELS[resolve_provider(cfg)]
+        self.max_tool_rounds = max_tool_rounds if max_tool_rounds is not None else cfg["max_tool_rounds"]
         self.max_tokens = max_tokens
-        self.history_max_messages = history_max_messages
-        if client is None:
-            import anthropic
-
-            client = anthropic.Anthropic(api_key=api_key) if api_key else anthropic.Anthropic()
-        self.client = client
+        self.history_max_messages = (history_max_messages if history_max_messages is not None
+                                     else cfg["history_max_messages"])
+        self.client = client if client is not None else make_client(cfg)
 
     def _trim(self, messages):
         trimmed = messages[-self.history_max_messages:]

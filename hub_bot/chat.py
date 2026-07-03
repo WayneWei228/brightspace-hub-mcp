@@ -15,12 +15,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     config = load_bot_config()
-    agent = HubAgent(
-        FileStorage(),
-        model=args.model or config["model"],
-        max_tool_rounds=config["max_tool_rounds"],
-        api_key=config["anthropic_api_key"],
-    )
+    agent = HubAgent(FileStorage(), bot_config=config, model=args.model)
     reply, _ = agent.ask(" ".join(args.question))
     print(reply)
     return 0

@@ -6,7 +6,8 @@ from hub_bot.config import BOT_CONFIG_DEFAULTS, load_bot_config
 def test_defaults_when_missing(tmp_path):
     cfg = load_bot_config(base_dir=str(tmp_path))
     assert cfg == BOT_CONFIG_DEFAULTS
-    assert cfg["model"] == "claude-haiku-4-5"
+    assert cfg["model"] is None  # resolved per provider in agent.DEFAULT_MODELS
+    assert cfg["provider"] == "auto"
     assert cfg["telegram_token"] is None
 
 
