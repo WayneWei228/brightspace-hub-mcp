@@ -102,6 +102,38 @@ login flow in the companion skill and ask again.
 
 Exit codes: `0` ok, `2` bad arguments, `3` auth failure.
 
+## Telegram bot (personal)
+
+Message your own data from your phone, anywhere. One-time setup:
+
+```bash
+.venv/bin/pip install '.[bot]'
+```
+
+1. Create a bot with [@BotFather](https://t.me/BotFather) → copy the token.
+2. Get an Anthropic API key (console.anthropic.com) or set `ANTHROPIC_API_KEY`.
+3. Write `~/.brightspace-student-hub/bot_config.json`:
+
+```json
+{
+  "telegram_token": "123456:ABC...",
+  "anthropic_api_key": "sk-ant-...",
+  "allowed_telegram_ids": []
+}
+```
+
+4. Run `python3 -m hub_bot.telegram_bot`, send `/start` to your bot — it replies
+   with your Telegram ID. Add it to `allowed_telegram_ids` and restart.
+
+Then ask in natural language ("这周有什么 due", "how did I do on my last
+assignment") — an Anthropic tool-use loop (default model `claude-haiku-4-5`,
+configurable via `"model"`) answers from your cached data. `/deadlines [days]`
+and `/summary` are zero-LLM fast paths. `daily_message_quota` (default 200)
+caps spend. Test without Telegram: `python3 -m hub_bot.chat "这周有什么 due"`.
+
+To make it reachable 24/7, run it on any always-on machine (VPS, Raspberry
+Pi) — long polling needs no public IP or domain.
+
 ## Development
 
 ```bash
