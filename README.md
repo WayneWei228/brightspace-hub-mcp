@@ -51,3 +51,17 @@ python3 -m hub_lib.cli --max-age 0 deadlines   # bypass cache
 
 Exit codes: `0` ok, `2` bad args, `3` auth failure (refresh cookies via the
 local skill's login flow and retry).
+
+## MCP server (let an AI call the tools)
+
+```bash
+.venv/bin/pip install mcp
+claude mcp add brightspace-hub -- \
+  "$(pwd)/.venv/bin/python" -m hub_lib.mcp_server
+```
+
+Then in a new Claude Code session ask e.g. "这周有什么 due" and the model calls
+`get_deadlines` / `get_weekly_summary` etc. Announcements are truncated to
+`limit` rows and grades default to compact mode so tool results stay
+LLM-sized. Auth failures return a structured `{"error": "auth", ...}` payload
+telling the model the user must re-login via the local skill.
