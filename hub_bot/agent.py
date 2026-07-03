@@ -23,7 +23,8 @@ DEFAULT_MODELS = {
 def resolve_provider(config):
     provider = (config or {}).get("provider") or "auto"
     if provider == "auto":
-        return "bedrock" if os.environ.get("AWS_BEARER_TOKEN_BEDROCK") else "anthropic"
+        has_bedrock = (config or {}).get("aws_bearer_token") or os.environ.get("AWS_BEARER_TOKEN_BEDROCK")
+        return "bedrock" if has_bedrock else "anthropic"
     return provider
 
 
@@ -32,7 +33,11 @@ def make_client(config):
     import anthropic
 
     if resolve_provider(config) == "bedrock":
-        return anthropic.AnthropicBedrock(aws_region=config.get("aws_region") or "us-east-1")
+        # api_key=None -> the SDK falls back to AWS_BEARER_TOKEN_BEDROCK env.
+        return anthropic.AnthropicBedrock(
+            aws_region=config.get("aws_region") or "us-east-1",
+            api_key=config.get("aws_bearer_token"),
+        )
     api_key = config.get("anthropic_api_key")
     return anthropic.Anthropic(api_key=api_key) if api_key else anthropic.Anthropic()
 

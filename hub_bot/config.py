@@ -8,7 +8,8 @@ BOT_CONFIG_DEFAULTS = {
     # "auto" — bedrock when AWS_BEARER_TOKEN_BEDROCK is set, else anthropic.
     "provider": "auto",
     "anthropic_api_key": None,   # anthropic provider; None -> SDK env resolution
-    "aws_region": "us-east-1",   # bedrock provider; token from AWS_BEARER_TOKEN_BEDROCK
+    "aws_region": "us-east-1",   # bedrock provider
+    "aws_bearer_token": None,    # bedrock provider; None -> AWS_BEARER_TOKEN_BEDROCK env
     "model": None,               # None -> per-provider default (see agent.DEFAULT_MODELS)
     "allowed_telegram_ids": [],
     "daily_message_quota": 200,
