@@ -56,9 +56,17 @@ local skill's login flow and retry).
 
 ```bash
 .venv/bin/pip install mcp
-claude mcp add brightspace-hub -- \
+claude mcp add --scope user brightspace-hub \
+  --env PYTHONPATH="$(pwd)" -- \
   "$(pwd)/.venv/bin/python" -m hub_lib.mcp_server
 ```
+
+`--scope user` makes the server available in every project (local scope only
+covers sessions started inside this directory). `--env PYTHONPATH` is required
+because on Python 3.14 pip's editable install (.pth import hook) is not
+executed, so `hub_lib` is otherwise only importable from this directory.
+Restart the Claude Code session after registering — running sessions do not
+pick up new MCP servers.
 
 Then in a new Claude Code session ask e.g. "这周有什么 due" and the model calls
 `get_deadlines` / `get_weekly_summary` etc. Announcements are truncated to
