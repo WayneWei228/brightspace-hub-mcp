@@ -1,75 +1,132 @@
-# brightspace-hub-cloud
+# brightspace-hub-mcp
 
-Cloud Phase 1 of the [Brightspace Student Hub](https://github.com/WayneWei228/brightspace-student-hub)
-multi-user service: **`hub_lib`**, a multi-tenant Python library exposing 6 tool
-functions over Learn (Brightspace), Piazza, and Crowdmark. This is the layer the
-Telegram bot + LLM agent (Phase 2) will call.
+**Ask your AI assistant "what's due this week?" and get a real answer from
+Learn.** An MCP server for University of Waterloo students (works with any D2L
+Brightspace school) that gives Claude Code, Claude Desktop, Codex, or any MCP
+client six fast, structured tools over your own course data:
 
-Design: `../docs/superpowers/specs/2026-07-03-cloud-multiuser-design.md`
-Plan: `../docs/superpowers/plans/2026-07-03-hub-lib-tools.md`
+| Tool | What it answers |
+|------|-----------------|
+| `get_deadlines` | Learn quizzes/assignments due in the next N days, plus recent Piazza posts mentioning deadlines |
+| `get_announcements` | Latest course announcements across all your courses |
+| `get_grades` | Crowdmark scores, status, and instructor feedback |
+| `get_piazza_unread` | Unread post counts per Piazza course |
+| `get_weekly_summary` | One digest: this week's deadlines + pending Crowdmark + unread instructor answers |
+| `refresh_now` | Force a live re-fetch when you need up-to-the-minute data |
 
-## Layout
+Everything runs **locally on your machine**: your cookies never leave your
+computer, no passwords are ever stored, and results are cached (~60 min) so
+answers come back in under a second.
+
+## Prerequisites
+
+1. **Python 3.10+**
+2. **Session cookies** in `~/.brightspace-student-hub/` — produced by the
+   companion login skill
+   [brightspace-student-hub](https://github.com/WayneWei228/brightspace-student-hub),
+   which walks you through a one-time Chrome setup and exports cookies for
+   Learn (and optionally Crowdmark + Piazza). Install it first and complete a
+   login; this MCP server is the fast read layer on top of those cookies.
+
+## Install
+
+```bash
+git clone https://github.com/WayneWei228/brightspace-hub-mcp.git
+cd brightspace-hub-mcp
+python3 -m venv .venv
+.venv/bin/pip install .
+```
+
+## Register the MCP server
+
+**Claude Code:**
+
+```bash
+claude mcp add --scope user brightspace-hub -- \
+  "$(pwd)/.venv/bin/brightspace-hub-mcp"
+```
+
+Then start a **new** session (running sessions don't pick up new MCP servers)
+and ask things like:
+
+- "What's due this week?"
+- "Any new announcements in ECE 380?"
+- "How did I do on my last Crowdmark assignment?"
+
+**Codex** — add to `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.brightspace-hub]
+command = "/absolute/path/to/brightspace-hub-mcp/.venv/bin/brightspace-hub-mcp"
+```
+
+**Claude Desktop** — add the same command under `mcpServers` in
+`claude_desktop_config.json`.
+
+## Configuration
+
+Read from `~/.brightspace-student-hub/config.json` (created by the companion
+skill; override the directory with `BRIGHTSPACE_HUB_DIR`):
+
+```json
+{
+  "base_url": "https://learn.uwaterloo.ca",
+  "timezone": "America/Toronto",
+  "term_filter": "Spring 2026",
+  "integrations": { "crowdmark": true, "piazza": true }
+}
+```
+
+Any Brightspace institution works — set `base_url` to your school's Learn URL.
+`term_filter` keeps old courses out of results. Disabled integrations are
+skipped gracefully, never fatal.
+
+## When cookies expire
+
+Tools return a structured payload instead of failing:
+
+```json
+{"error": "auth", "service": "learn", "hint": "... re-login and re-export cookies."}
+```
+
+Your AI assistant will tell you which service needs a fresh login; redo the
+login flow in the companion skill and ask again.
+
+## CLI (no AI needed)
+
+```bash
+.venv/bin/python -m hub_lib.cli deadlines --days 7
+.venv/bin/python -m hub_lib.cli summary
+.venv/bin/python -m hub_lib.cli refresh          # force live re-fetch of everything
+```
+
+Exit codes: `0` ok, `2` bad arguments, `3` auth failure.
+
+## Development
+
+```bash
+.venv/bin/pip install -e '.[dev]'
+.venv/bin/python -m pytest tests/    # 49 tests, fully offline
+```
+
+Note for Python 3.14: pip's editable install hook may not load from other
+directories — if you register the MCP server against an editable install, add
+`--env PYTHONPATH=/path/to/brightspace-hub-mcp` to the registration. A regular
+`pip install .` needs no workaround.
+
+## Library layout
 
 ```
 hub_lib/
-├── errors.py     # HubError / AuthError (replaces exit-code-3 contract)
-├── storage.py    # Storage duck-type; FileStorage (~/.brightspace-student-hub)
-├── timeutil.py   # timezone helpers
-├── learn.py      # LearnClient (enrollments, quizzes, dropbox, news)
-├── piazza.py     # PiazzaClient (CSRF-Token handling, feeds, networks)
-├── crowdmark.py  # CrowdmarkClient + build_grades
-├── tools.py      # the 6 tools, cache-first with freshness envelopes
-└── cli.py        # python3 -m hub_lib.cli <command>
+├── storage.py    # storage interface; FileStorage over ~/.brightspace-student-hub
+├── learn.py      # Brightspace REST client (enrollments, quizzes, dropbox, news)
+├── piazza.py     # Piazza RPC client (CSRF-Token handling)
+├── crowdmark.py  # Crowdmark client + grade builder
+├── tools.py      # the 6 tools — cache-first, freshness envelopes, typed AuthError
+├── mcp_server.py # MCP layer (LLM-sized outputs: truncation + compact modes)
+└── cli.py        # python -m hub_lib.cli
 ```
 
-Every tool returns `{"data", "fetched_at", "age_minutes", "from_cache"}`.
-Cookies come from the storage backend (exported by the local skill's login
-flow); no passwords are ever stored.
+## License
 
-## Setup
-
-```bash
-python3 -m venv .venv
-.venv/bin/pip install -e '.[dev]'   # or just: pip install requests pytest
-.venv/bin/python -m pytest tests/  # no network needed
-```
-
-## CLI
-
-Uses the local skill's state dir (`$BRIGHTSPACE_HUB_DIR` or
-`~/.brightspace-student-hub`) by default:
-
-```bash
-python3 -m hub_lib.cli deadlines --days 7
-python3 -m hub_lib.cli announcements
-python3 -m hub_lib.cli grades
-python3 -m hub_lib.cli piazza-unread
-python3 -m hub_lib.cli summary
-python3 -m hub_lib.cli refresh [all|learn|piazza|crowdmark]
-python3 -m hub_lib.cli --max-age 0 deadlines   # bypass cache
-```
-
-Exit codes: `0` ok, `2` bad args, `3` auth failure (refresh cookies via the
-local skill's login flow and retry).
-
-## MCP server (let an AI call the tools)
-
-```bash
-.venv/bin/pip install mcp
-claude mcp add --scope user brightspace-hub \
-  --env PYTHONPATH="$(pwd)" -- \
-  "$(pwd)/.venv/bin/python" -m hub_lib.mcp_server
-```
-
-`--scope user` makes the server available in every project (local scope only
-covers sessions started inside this directory). `--env PYTHONPATH` is required
-because on Python 3.14 pip's editable install (.pth import hook) is not
-executed, so `hub_lib` is otherwise only importable from this directory.
-Restart the Claude Code session after registering — running sessions do not
-pick up new MCP servers.
-
-Then in a new Claude Code session ask e.g. "这周有什么 due" and the model calls
-`get_deadlines` / `get_weekly_summary` etc. Announcements are truncated to
-`limit` rows and grades default to compact mode so tool results stay
-LLM-sized. Auth failures return a structured `{"error": "auth", ...}` payload
-telling the model the user must re-login via the local skill.
+MIT
