@@ -68,6 +68,15 @@ def test_get_dropbox_handles_list_payload_and_non_200(fake_session, fake_respons
     assert client2.get_dropbox(111) == []
 
 
+def test_course_level_403_returns_empty_not_auth_error(fake_session, fake_response):
+    """A single course can 403 on dropbox/quizzes while the session is valid
+    (seen live on Waterloo) — must not be treated as an expired session."""
+    client = make_client({"/dropbox/folders/": fake_response(status_code=403)}, fake_session=fake_session)
+    assert client.get_dropbox(111) == []
+    client2 = make_client({"/quizzes/": fake_response(status_code=403)}, fake_session=fake_session)
+    assert client2.get_quizzes(111) == []
+
+
 def test_get_announcements_returns_items(fake_session, fake_response):
     news = {"Items": [{"Title": "Midterm room", "Body": {"Html": "<p>Hi</p>"}, "StartDate": "2026-07-01T12:00:00Z"}]}
     client = make_client({"/news/": fake_response(json_data=news)}, fake_session=fake_session)

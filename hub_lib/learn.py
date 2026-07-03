@@ -14,17 +14,23 @@ class LearnClient:
                 session.cookies.set(c["name"], c["value"], domain=c.get("domain", ""))
         self.session = session
 
-    def _get_json(self, url, context):
-        """GET url; AuthError on 401/403 or non-JSON body; None on other non-200."""
+    def _get_json(self, url, context, auth_gate=False):
+        """GET url and parse JSON.
+
+        auth_gate=True (enrollments only): 401/403 means the session expired →
+        AuthError. Course-level endpoints can 403 on permission quirks for a
+        single course while the session is fine, so they return None instead
+        (callers treat None as "no items"), matching the original scripts.
+        A 200 with a non-JSON body is a login redirect → AuthError always.
+        """
         resp = self.session.get(url, timeout=30)
-        if resp.status_code in (401, 403):
+        if resp.status_code in (401, 403) and auth_gate:
             raise AuthError("learn", f"{context} returned {resp.status_code}")
         if resp.status_code != 200:
             return None
         try:
             return resp.json()
         except ValueError:
-            # A login redirect returns HTML, not JSON — treat as expired session.
             raise AuthError("learn", f"{context} returned a non-JSON response (login redirect)")
 
     def get_active_courses(self):
@@ -32,6 +38,7 @@ class LearnClient:
         data = self._get_json(
             f"{self.base_url}/d2l/api/lp/1.26/enrollments/myenrollments/?orgUnitTypeId=3&isActive=1",
             "enrollments API",
+            auth_gate=True,
         )
         if data is None:
             raise HubError("Failed to fetch enrollments (non-200)")
