@@ -10,7 +10,8 @@ from datetime import datetime, timedelta, timezone
 from html.parser import HTMLParser
 from zoneinfo import ZoneInfo
 
-from .errors import AuthError
+from .crowdmark import CrowdmarkClient, build_grades
+from .errors import AuthError, HubError
 from .learn import LearnClient
 from .piazza import PiazzaClient
 from .timeutil import format_local
@@ -229,3 +230,47 @@ def get_deadlines(storage, user_id="default", days=14, max_age_minutes=DEFAULT_M
         return rows
 
     return _cached(storage, user_id, f"deadlines_{days}", fetch, max_age_minutes)
+
+
+def _make_crowdmark(storage, user_id):
+    cookies = storage.get_cookies(user_id, "crowdmark")
+    if cookies is None:
+        raise AuthError("crowdmark", "no cookies stored — sign in with LEARN and export")
+    return CrowdmarkClient(cookies)
+
+
+# ── Tool 3: grades ───────────────────────────────────────────────────────────
+
+def get_grades(storage, user_id="default", max_age_minutes=DEFAULT_MAX_AGE_MINUTES, _client=None):
+    def fetch():
+        config = storage.get_config(user_id)
+        client = _client or _make_crowdmark(storage, user_id)
+        return build_grades(client, config.get("term_filter"), config.get("timezone") or "UTC")
+
+    return _cached(storage, user_id, "grades", fetch, max_age_minutes)
+
+
+# ── Tool 4: piazza unread ────────────────────────────────────────────────────
+
+def get_piazza_unread(storage, user_id="default", max_age_minutes=DEFAULT_MAX_AGE_MINUTES, _client=None):
+    def fetch():
+        client = _client or _make_piazza(storage, user_id)
+        results = []
+        for n in client.get_networks():
+            entry = {
+                "nid": n["nid"],
+                "course_number": n["course_number"],
+                "name": n["name"],
+                "term": n["term"],
+                "unread": None,
+                "error": None,
+            }
+            try:
+                # unseen_items is the authoritative server-side unread counter.
+                entry["unread"] = client.get_feed(n["nid"], limit=1).get("unseen_items", 0)
+            except HubError as e:
+                entry["error"] = str(e)
+            results.append(entry)
+        return results
+
+    return _cached(storage, user_id, "piazza_unread", fetch, max_age_minutes)
